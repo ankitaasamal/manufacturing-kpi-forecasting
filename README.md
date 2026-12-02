@@ -2,7 +2,7 @@
 
 An end-to-end **operational analytics pipeline** for a 3-line manufacturing plant. It starts from messy raw production data and ends with a validated dataset, OEE KPI reporting, a backtested comparison of forecasting models and an interactive BI-style dashboard.
 
-**[▶ Live dashboard](https://<your-github-username>.github.io/manufacturing-kpi-forecasting/)** (GitHub Pages, served from `/docs`)
+**[▶ Live dashboard](https://ankitaasamal.github.io/manufacturing-kpi-forecasting/)** (GitHub Pages, served from `/docs`)
 
 > The data is **simulated** but realistic: trend, yearly and weekly seasonality, German public holidays, an August shutdown, machine breakdowns, and injected data-quality issues. To run the pipeline on real ERP/MES exports, swap `src/generate_data.py` for your own export with the same columns.
 
