@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manufacturing KPI & Demand Forecasting Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f1f5f9; --card:#fff; --ink:#0f172a; --muted:#64748b; --accent:#2563eb; --line:#e2e8f0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0f172a; color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header p { margin:4px 0 0; color:#94a3b8; font-size:13px; }
+  main { padding:20px 28px 40px; max-width:1300px; margin:auto; }
+  .grid { display:grid; gap:16px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); }
+  .two { grid-template-columns: 1.6fr 1fr; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border-radius:10px; padding:16px 18px; border:1px solid var(--line); }
+  .kpi .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .kpi .value { font-size:28px; font-weight:650; margin-top:6px; }
+  .kpi .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  h2 { font-size:14px; margin:0 0 10px; font-weight:600; }
+  section { margin-top:16px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  tr.best td { font-weight:650; color:var(--accent); }
+  select { font:inherit; padding:4px 8px; border-radius:6px; border:1px solid var(--line); }
+  .row { display:flex; justify-content:space-between; align-items:center; }
+  .check { font-size:13px; padding:3px 0; }
+  .ok { color:#059669; font-weight:700; }
+  footer { color:var(--muted); font-size:12px; margin-top:24px; }
+  canvas { max-height:320px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Manufacturing Operations — KPI & Demand Forecasting Dashboard</h1>
+  <p>3 production lines · daily data 2023–2025 (simulated) · OEE monitoring · 8-week demand forecast</p>
+</header>
+<main>
+  <div class="grid cards" id="cards"></div>
+
+  <section class="grid two">
+    <div class="card"><h2>Monthly OEE by line (%)</h2><canvas id="oee"></canvas></div>
+    <div class="card"><h2>Downtime hours by line (latest year)</h2><canvas id="down"></canvas></div>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2>Weekly demand — backtest & 8-week forecast</h2>
+      <label style="font-size:13px">Backtest model: <select id="modelSel"></select></label></div>
+    <canvas id="fc"></canvas>
+  </section>
+
+  <section class="grid two">
+    <div class="card"><h2>Forecast model comparison (8-fold rolling-origin backtest, 8-week horizon)</h2>
+      <table id="models"><thead><tr><th>Model</th><th>MAE</th><th>MAPE %</th><th>RMSE</th></tr></thead><tbody></tbody></table></div>
+    <div class="card"><h2>Data validation report</h2><div id="valid"></div></div>
+  </section>
+
+  <section class="card"><h2>Line scorecard (latest year)</h2>
+    <table id="score"><thead><tr><th>Line</th><th>Availability</th><th>Performance</th><th>Quality</th><th>OEE</th><th>Fulfilment</th><th>Downtime h</th><th>High-downtime days</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <footer>Built with Python (pandas, scikit-learn) + Chart.js. Data is simulated for demonstration. Source code in this repository.</footer>
+</main>
+<script>
+const D = {"months": ["2023-01", "2023-02", "2023-03", "2023-04", "2023-05", "2023-06", "2023-07", "2023-08", "2023-09", "2023-10", "2023-11", "2023-12", "2024-01", "2024-02", "2024-03", "2024-04", "2024-05", "2024-06", "2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12", "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06", "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12"], "oee": {"Line A - Assembly": [73.6, 74.6, 74.2, 75.3, 76.2, 75.2, 78.4, 72.2, 77.6, 75.2, 74.7, 76.3, 77.5, 77.2, 76.8, 77.9, 74.5, 77.2, 75.2, 69.7, 75.7, 79.2, 76.5, 73.9, 76.7, 78.0, 79.2, 75.5, 77.1, 75.7, 73.9, 74.0, 78.7, 76.8, 77.6, 77.0], "Line B - Machining": [69.7, 73.0, 71.9, 69.3, 73.1, 73.5, 73.3, 68.3, 70.5, 76.4, 70.8, 72.1, 73.9, 73.8, 69.1, 68.5, 72.5, 76.4, 71.3, 72.6, 75.5, 74.4, 71.3, 75.8, 74.0, 74.4, 70.3, 74.6, 73.7, 74.3, 75.2, 72.1, 74.4, 71.6, 71.4, 74.8], "Line C - Packaging": [74.6, 75.8, 77.5, 78.6, 78.8, 75.9, 77.5, 72.6, 76.6, 75.0, 76.4, 75.2, 75.3, 76.7, 78.7, 78.5, 78.3, 77.7, 77.3, 73.7, 78.7, 78.6, 76.3, 78.4, 76.8, 78.8, 80.0, 78.7, 76.1, 81.7, 80.0, 78.2, 79.4, 76.4, 80.8, 78.0]}, "downtime": {"Line A - Assembly": [41.0, 32.0, 47.0, 45.0, 45.0, 46.0, 28.0, 36.0, 36.0, 39.0, 42.0, 32.0, 31.0, 36.0, 43.0, 36.0, 44.0, 34.0, 40.0, 59.0, 40.0, 30.0, 39.0, 43.0, 38.0, 31.0, 29.0, 46.0, 45.0, 46.0, 58.0, 39.0, 36.0, 41.0, 34.0, 40.0], "Line B - Machining": [57.0, 44.0, 66.0, 63.0, 56.0, 49.0, 57.0, 60.0, 54.0, 35.0, 51.0, 50.0, 45.0, 47.0, 75.0, 78.0, 59.0, 37.0, 65.0, 47.0, 48.0, 49.0, 59.0, 35.0, 51.0, 47.0, 66.0, 56.0, 50.0, 46.0, 54.0, 49.0, 48.0, 59.0, 51.0, 46.0], "Line C - Packaging": [39.0, 31.0, 33.0, 28.0, 30.0, 46.0, 33.0, 39.0, 34.0, 41.0, 32.0, 36.0, 38.0, 28.0, 29.0, 31.0, 38.0, 32.0, 33.0, 44.0, 35.0, 33.0, 35.0, 24.0, 33.0, 28.0, 26.0, 32.0, 44.0, 22.0, 31.0, 26.0, 25.0, 36.0, 24.0, 28.0]}, "summary": [{"line": "Line A - Assembly", "availability": 0.893, "performance": 0.881, "quality": 0.975, "oee": 0.767, "fulfilment_rate": 0.727, "downtime_hours": 483.812, "high_downtime_days": 16}, {"line": "Line B - Machining", "availability": 0.861, "performance": 0.875, "quality": 0.975, "oee": 0.734, "fulfilment_rate": 0.726, "downtime_hours": 623.742, "high_downtime_days": 18}, {"line": "Line C - Packaging", "availability": 0.921, "performance": 0.877, "quality": 0.975, "oee": 0.787, "fulfilment_rate": 0.734, "downtime_hours": 355.382, "high_downtime_days": 26}], "models": [{"model": "Gradient Boosting", "MAE": 632.51, "MAPE": 3.31, "RMSE": 827.75}, {"model": "Fourier Regression", "MAE": 885.23, "MAPE": 4.94, "RMSE": 1147.35}, {"model": "Seasonal Naive", "MAE": 1562.94, "MAPE": 8.11, "RMSE": 1651.53}, {"model": "Holt (ETS)", "MAE": 2239.61, "MAPE": 12.56, "RMSE": 2821.88}], "best": "Gradient Boosting", "validation": {"rows_in": 3318, "duplicates_removed": 30, "negative_downtime_fixed": 19, "order_outliers_corrected": 7, "missing_units_imputed": 60, "rule_checks": {"downtime_le_planned": true, "scrap_le_produced": true, "no_negative_counts": true, "one_row_per_line_day": true, "no_missing_values": true}, "rows_out": 3288}, "weeks": ["2023-01-08", "2023-01-15", "2023-01-22", "2023-01-29", "2023-02-05", "2023-02-12", "2023-02-19", "2023-02-26", "2023-03-05", "2023-03-12", "2023-03-19", "2023-03-26", "2023-04-02", "2023-04-09", "2023-04-16", "2023-04-23", "2023-04-30", "2023-05-07", "2023-05-14", "2023-05-21", "2023-05-28", "2023-06-04", "2023-06-11", "2023-06-18", "2023-06-25", "2023-07-02", "2023-07-09", "2023-07-16", "2023-07-23", "2023-07-30", "2023-08-06", "2023-08-13", "2023-08-20", "2023-08-27", "2023-09-03", "2023-09-10", "2023-09-17", "2023-09-24", "2023-10-01", "2023-10-08", "2023-10-15", "2023-10-22", "2023-10-29", "2023-11-05", "2023-11-12", "2023-11-19", "2023-11-26", "2023-12-03", "2023-12-10", "2023-12-17", "2023-12-24", "2023-12-31", "2024-01-07", "2024-01-14", "2024-01-21", "2024-01-28", "2024-02-04", "2024-02-11", "2024-02-18", "2024-02-25", "2024-03-03", "2024-03-10", "2024-03-17", "2024-03-24", "2024-03-31", "2024-04-07", "2024-04-14", "2024-04-21", "2024-04-28", "2024-05-05", "2024-05-12", "2024-05-19", "2024-05-26", "2024-06-02", "2024-06-09", "2024-06-16", "2024-06-23", "2024-06-30", "2024-07-07", "2024-07-14", "2024-07-21", "2024-07-28", "2024-08-04", "2024-08-11", "2024-08-18", "2024-08-25", "2024-09-01", "2024-09-08", "2024-09-15", "2024-09-22", "2024-09-29", "2024-10-06", "2024-10-13", "2024-10-20", "2024-10-27", "2024-11-03", "2024-11-10", "2024-11-17", "2024-11-24", "2024-12-01", "2024-12-08", "2024-12-15", "2024-12-22", "2024-12-29", "2025-01-05", "2025-01-12", "2025-01-19", "2025-01-26", "2025-02-02", "2025-02-09", "2025-02-16", "2025-02-23", "2025-03-02", "2025-03-09", "2025-03-16", "2025-03-23", "2025-03-30", "2025-04-06", "2025-04-13", "2025-04-20", "2025-04-27", "2025-05-04", "2025-05-11", "2025-05-18", "2025-05-25", "2025-06-01", "2025-06-08", "2025-06-15", "2025-06-22", "2025-06-29", "2025-07-06", "2025-07-13", "2025-07-20", "2025-07-27", "2025-08-03", "2025-08-10", "2025-08-17", "2025-08-24", "2025-08-31", "2025-09-07", "2025-09-14", "2025-09-21", "2025-09-28", "2025-10-05", "2025-10-12", "2025-10-19", "2025-10-26", "2025-11-02", "2025-11-09", "2025-11-16", "2025-11-23", "2025-11-30", "2025-12-07", "2025-12-14", "2025-12-21", "2025-12-28", "2026-01-04", "2026-01-11", "2026-01-18", "2026-01-25", "2026-02-01", "2026-02-08", "2026-02-15", "2026-02-22"], "actual": [11599, 14265, 14201, 14807, 14778, 14543, 15705, 15645, 15323, 15952, 15909, 16186, 16697, 16753, 17255, 17667, 17658, 14313, 17752, 18544, 17915, 18559, 18848, 18430, 18578, 19036, 18710, 18826, 18876, 18419, 14570, 13820, 14038, 13126, 13770, 17979, 17128, 16817, 16443, 13704, 15917, 16212, 16529, 12760, 15751, 15660, 15502, 15754, 15544, 15366, 15603, 9149, 11324, 16124, 15865, 16183, 16504, 16222, 16098, 17068, 16691, 17436, 17884, 17644, 18400, 18245, 19167, 18871, 20095, 15411, 18921, 20044, 20306, 20189, 20328, 20043, 19876, 20275, 20786, 20412, 20936, 20064, 18223, 15144, 14864, 14789, 14316, 18850, 18902, 19017, 18206, 14854, 17707, 17628, 17533, 14001, 17193, 16798, 17286, 16405, 16616, 16353, 16375, 10197, 13460, 13510, 17662, 17703, 17804, 17335, 18297, 18063, 18326, 18925, 19326, 19426, 19218, 19661, 20768, 20092, 20905, 17042, 21321, 20811, 21244, 21630, 21772, 22117, 21856, 22010, 22111, 22001, 21865, 22379, 20449, 15891, 16265, 16158, 15656, 21303, 20475, 20383, 19539, 15960, 18825, 19131, 18404, 17277, 19208, 18185, 18832, 18155, 17657, 17867, 18488, 11649, null, null, null, null, null, null, null, null], "future": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 11649.0, 15076.0, 13245.0, 18978.0, 19276.0, 19315.0, 18343.0, 19784.0, 19130.0], "backtest": {"Fourier Regression": {"2025-04-27": 20013, "2025-05-04": 20204, "2025-05-11": 20434, "2025-05-18": 20694, "2025-05-25": 20893, "2025-06-01": 21179, "2025-06-08": 21441, "2025-06-15": 21655, "2025-06-22": 21901, "2025-06-29": 21944, "2025-07-06": 21886, "2025-07-13": 21725, "2025-07-20": 21512, "2025-07-27": 21180, "2025-08-03": 18135, "2025-08-10": 17725, "2025-08-17": 17402, "2025-08-24": 17011, "2025-08-31": 16670, "2025-09-07": 19100, "2025-09-14": 19025, "2025-09-21": 18880, "2025-09-28": 18794, "2025-10-05": 18752, "2025-10-12": 18728, "2025-10-19": 18693, "2025-10-26": 18652, "2025-11-02": 18592, "2025-11-09": 18428, "2025-11-16": 18314, "2025-11-23": 18183, "2025-11-30": 18046, "2025-12-07": 17917, "2025-12-14": 17816, "2025-12-21": 17760, "2025-12-28": 15323}, "Gradient Boosting": {"2025-04-27": 22407, "2025-05-04": 17284, "2025-05-11": 20273, "2025-05-18": 22230, "2025-05-25": 22797, "2025-06-01": 21914, "2025-06-08": 22705, "2025-06-15": 22458, "2025-06-22": 21852, "2025-06-29": 21668, "2025-07-06": 22493, "2025-07-13": 21899, "2025-07-20": 22773, "2025-07-27": 21851, "2025-08-03": 20855, "2025-08-10": 17657, "2025-08-17": 15994, "2025-08-24": 15857, "2025-08-31": 15943, "2025-09-07": 20095, "2025-09-14": 20401, "2025-09-21": 21001, "2025-09-28": 19688, "2025-10-05": 16509, "2025-10-12": 19581, "2025-10-19": 19044, "2025-10-26": 18976, "2025-11-02": 15166, "2025-11-09": 18436, "2025-11-16": 18004, "2025-11-23": 18566, "2025-11-30": 17741, "2025-12-07": 17989, "2025-12-14": 17092, "2025-12-21": 16102, "2025-12-28": 11482}, "Holt (ETS)": {"2025-04-27": 20477, "2025-05-04": 20704, "2025-05-11": 20931, "2025-05-18": 21157, "2025-05-25": 21037, "2025-06-01": 21259, "2025-06-08": 21481, "2025-06-15": 21703, "2025-06-22": 22361, "2025-06-29": 22620, "2025-07-06": 22880, "2025-07-13": 23139, "2025-07-20": 22219, "2025-07-27": 22372, "2025-08-03": 22526, "2025-08-10": 22680, "2025-08-17": 16366, "2025-08-24": 15857, "2025-08-31": 15348, "2025-09-07": 14840, "2025-09-14": 20184, "2025-09-21": 20291, "2025-09-28": 20399, "2025-10-05": 20507, "2025-10-12": 16383, "2025-10-19": 16046, "2025-10-26": 15709, "2025-11-02": 15371, "2025-11-09": 17329, "2025-11-16": 17149, "2025-11-23": 16969, "2025-11-30": 16788, "2025-12-07": 16608, "2025-12-14": 16428, "2025-12-21": 16248, "2025-12-28": 16067}, "Seasonal Naive": {"2025-04-27": 20095, "2025-05-04": 15411, "2025-05-11": 18921, "2025-05-18": 20044, "2025-05-25": 20306, "2025-06-01": 20189, "2025-06-08": 20328, "2025-06-15": 20043, "2025-06-22": 19876, "2025-06-29": 20275, "2025-07-06": 20786, "2025-07-13": 20412, "2025-07-20": 20936, "2025-07-27": 20064, "2025-08-03": 18223, "2025-08-10": 15144, "2025-08-17": 14864, "2025-08-24": 14789, "2025-08-31": 14316, "2025-09-07": 18850, "2025-09-14": 18902, "2025-09-21": 19017, "2025-09-28": 18206, "2025-10-05": 14854, "2025-10-12": 17707, "2025-10-19": 17628, "2025-10-26": 17533, "2025-11-02": 14001, "2025-11-09": 17193, "2025-11-16": 16798, "2025-11-23": 17286, "2025-11-30": 16405, "2025-12-07": 16616, "2025-12-14": 16353, "2025-12-21": 16375, "2025-12-28": 10197}}};
+const C = ["#2563eb", "#f59e0b", "#10b981", "#ef4444"];
+const pct = v => (v * 100).toFixed(1) + "%";
+const lines = D.summary.map(s => s.line);
+const avg = k => D.summary.reduce((a, s) => a + s[k], 0) / D.summary.length;
+const bestRow = D.models.find(m => m.model === D.best);
+const naive = D.models.find(m => m.model === "Seasonal Naive");
+
+const cards = [
+  ["Plant OEE", pct(avg("oee")), "target 85% (world class)"],
+  ["Availability", pct(avg("availability")), "planned vs run time"],
+  ["Performance", pct(avg("performance")), "actual vs ideal rate"],
+  ["Quality", pct(avg("quality")), "good units / produced"],
+  ["Order fulfilment", pct(avg("fulfilment_rate")), "good units / orders"],
+  ["Forecast MAPE", bestRow.MAPE.toFixed(1) + "%", D.best + " vs " + naive.MAPE.toFixed(1) + "% baseline"],
+];
+document.getElementById("cards").innerHTML = cards.map(([l, v, s]) =>
+  `<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`).join("");
+
+new Chart(document.getElementById("oee"), { type: "line",
+  data: { labels: D.months, datasets: Object.entries(D.oee).map(([l, v], i) =>
+    ({ label: l, data: v, borderColor: C[i], backgroundColor: C[i], tension: .3, pointRadius: 0, borderWidth: 2 })) },
+  options: { plugins: { legend: { position: "bottom" } }, scales: { y: { suggestedMin: 60, suggestedMax: 90 } } } });
+
+new Chart(document.getElementById("down"), { type: "bar",
+  data: { labels: lines, datasets: [{ label: "Downtime hours", data: D.summary.map(s => s.downtime_hours), backgroundColor: C.slice(0, 3) }] },
+  options: { plugins: { legend: { display: false } } } });
+
+const sel = document.getElementById("modelSel");
+Object.keys(D.backtest).forEach(m => sel.add(new Option(m, m, m === D.best, m === D.best)));
+const btData = m => D.weeks.map(w => D.backtest[m][w] ?? null);
+const fc = new Chart(document.getElementById("fc"), { type: "line",
+  data: { labels: D.weeks, datasets: [
+    { label: "Actual", data: D.actual, borderColor: "#334155", pointRadius: 0, borderWidth: 1.6 },
+    { label: "Backtest forecast", data: btData(D.best), borderColor: C[0], pointRadius: 2, borderWidth: 1.6, spanGaps: false },
+    { label: "Next 8 weeks", data: D.future, borderColor: C[1], borderDash: [6, 4], pointRadius: 2, borderWidth: 2 } ] },
+  options: { plugins: { legend: { position: "bottom" } }, scales: { x: { ticks: { maxTicksLimit: 12 } } } } });
+sel.onchange = () => { fc.data.datasets[1].data = btData(sel.value); fc.data.datasets[1].label = "Backtest: " + sel.value; fc.update(); };
+
+document.querySelector("#models tbody").innerHTML = [...D.models].sort((a, b) => a.MAPE - b.MAPE).map(m =>
+  `<tr class="${m.model === D.best ? "best" : ""}"><td>${m.model}</td><td>${m.MAE.toFixed(0)}</td><td>${m.MAPE.toFixed(2)}</td><td>${m.RMSE.toFixed(0)}</td></tr>`).join("");
+
+const V = D.validation;
+document.getElementById("valid").innerHTML =
+  [["Rows in", V.rows_in], ["Duplicates removed", V.duplicates_removed], ["Negative downtime fixed", V.negative_downtime_fixed],
+   ["Order typos corrected (×10 outliers)", V.order_outliers_corrected], ["Missing output imputed", V.missing_units_imputed], ["Rows out", V.rows_out]]
+  .map(([k, v]) => `<div class="check row"><span>${k}</span><b>${v}</b></div>`).join("") +
+  "<hr style='border:0;border-top:1px solid #e2e8f0'>" +
+  Object.entries(V.rule_checks).map(([k, v]) => `<div class="check"><span class="ok">${v ? "✓" : "✗"}</span> ${k.replaceAll("_", " ")}</div>`).join("");
+
+document.querySelector("#score tbody").innerHTML = D.summary.map(s =>
+  `<tr><td>${s.line}</td><td>${pct(s.availability)}</td><td>${pct(s.performance)}</td><td>${pct(s.quality)}</td><td><b>${pct(s.oee)}</b></td><td>${pct(s.fulfilment_rate)}</td><td>${s.downtime_hours.toFixed(0)}</td><td>${s.high_downtime_days}</td></tr>`).join("");
+</script>
+</body>
+</html>

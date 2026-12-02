@@ -1,0 +1,15 @@
+{
+  "rows_in": 3318,
+  "duplicates_removed": 30,
+  "negative_downtime_fixed": 19,
+  "order_outliers_corrected": 7,
+  "missing_units_imputed": 60,
+  "rule_checks": {
+    "downtime_le_planned": true,
+    "scrap_le_produced": true,
+    "no_negative_counts": true,
+    "one_row_per_line_day": true,
+    "no_missing_values": true
+  },
+  "rows_out": 3288
+}

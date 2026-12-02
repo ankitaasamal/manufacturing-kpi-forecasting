@@ -1,0 +1,5 @@
+model,MAE,MAPE,RMSE
+Gradient Boosting,632.51,3.31,827.75
+Fourier Regression,885.23,4.94,1147.35
+Seasonal Naive,1562.94,8.11,1651.53
+Holt (ETS),2239.61,12.56,2821.88

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manufacturing KPI & Demand Forecasting Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f1f5f9; --card:#fff; --ink:#0f172a; --muted:#64748b; --accent:#2563eb; --line:#e2e8f0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0f172a; color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header p { margin:4px 0 0; color:#94a3b8; font-size:13px; }
+  main { padding:20px 28px 40px; max-width:1300px; margin:auto; }
+  .grid { display:grid; gap:16px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); }
+  .two { grid-template-columns: 1.6fr 1fr; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border-radius:10px; padding:16px 18px; border:1px solid var(--line); }
+  .kpi .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .kpi .value { font-size:28px; font-weight:650; margin-top:6px; }
+  .kpi .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  h2 { font-size:14px; margin:0 0 10px; font-weight:600; }
+  section { margin-top:16px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  tr.best td { font-weight:650; color:var(--accent); }
+  select { font:inherit; padding:4px 8px; border-radius:6px; border:1px solid var(--line); }
+  .row { display:flex; justify-content:space-between; align-items:center; }
+  .check { font-size:13px; padding:3px 0; }
+  .ok { color:#059669; font-weight:700; }
+  footer { color:var(--muted); font-size:12px; margin-top:24px; }
+  canvas { max-height:320px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Manufacturing Operations — KPI & Demand Forecasting Dashboard</h1>
+  <p>3 production lines · daily data 2023–2025 (simulated) · OEE monitoring · 8-week demand forecast</p>
+</header>
+<main>
+  <div class="grid cards" id="cards"></div>
+
+  <section class="grid two">
+    <div class="card"><h2>Monthly OEE by line (%)</h2><canvas id="oee"></canvas></div>
+    <div class="card"><h2>Downtime hours by line (latest year)</h2><canvas id="down"></canvas></div>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2>Weekly demand — backtest & 8-week forecast</h2>
+      <label style="font-size:13px">Backtest model: <select id="modelSel"></select></label></div>
+    <canvas id="fc"></canvas>
+  </section>
+
+  <section class="grid two">
+    <div class="card"><h2>Forecast model comparison (8-fold rolling-origin backtest, 8-week horizon)</h2>
+      <table id="models"><thead><tr><th>Model</th><th>MAE</th><th>MAPE %</th><th>RMSE</th></tr></thead><tbody></tbody></table></div>
+    <div class="card"><h2>Data validation report</h2><div id="valid"></div></div>
+  </section>
+
+  <section class="card"><h2>Line scorecard (latest year)</h2>
+    <table id="score"><thead><tr><th>Line</th><th>Availability</th><th>Performance</th><th>Quality</th><th>OEE</th><th>Fulfilment</th><th>Downtime h</th><th>High-downtime days</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <footer>Built with Python (pandas, scikit-learn) + Chart.js. Data is simulated for demonstration. Source code in this repository.</footer>
+</main>
+<script>
+const D = __DATA__;
+const C = ["#2563eb", "#f59e0b", "#10b981", "#ef4444"];
+const pct = v => (v * 100).toFixed(1) + "%";
+const lines = D.summary.map(s => s.line);
+const avg = k => D.summary.reduce((a, s) => a + s[k], 0) / D.summary.length;
+const bestRow = D.models.find(m => m.model === D.best);
+const naive = D.models.find(m => m.model === "Seasonal Naive");
+
+const cards = [
+  ["Plant OEE", pct(avg("oee")), "target 85% (world class)"],
+  ["Availability", pct(avg("availability")), "planned vs run time"],
+  ["Performance", pct(avg("performance")), "actual vs ideal rate"],
+  ["Quality", pct(avg("quality")), "good units / produced"],
+  ["Order fulfilment", pct(avg("fulfilment_rate")), "good units / orders"],
+  ["Forecast MAPE", bestRow.MAPE.toFixed(1) + "%", D.best + " vs " + naive.MAPE.toFixed(1) + "% baseline"],
+];
+document.getElementById("cards").innerHTML = cards.map(([l, v, s]) =>
+  `<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`).join("");
+
+new Chart(document.getElementById("oee"), { type: "line",
+  data: { labels: D.months, datasets: Object.entries(D.oee).map(([l, v], i) =>
+    ({ label: l, data: v, borderColor: C[i], backgroundColor: C[i], tension: .3, pointRadius: 0, borderWidth: 2 })) },
+  options: { plugins: { legend: { position: "bottom" } }, scales: { y: { suggestedMin: 60, suggestedMax: 90 } } } });
+
+new Chart(document.getElementById("down"), { type: "bar",
+  data: { labels: lines, datasets: [{ label: "Downtime hours", data: D.summary.map(s => s.downtime_hours), backgroundColor: C.slice(0, 3) }] },
+  options: { plugins: { legend: { display: false } } } });
+
+const sel = document.getElementById("modelSel");
+Object.keys(D.backtest).forEach(m => sel.add(new Option(m, m, m === D.best, m === D.best)));
+const btData = m => D.weeks.map(w => D.backtest[m][w] ?? null);
+const fc = new Chart(document.getElementById("fc"), { type: "line",
+  data: { labels: D.weeks, datasets: [
+    { label: "Actual", data: D.actual, borderColor: "#334155", pointRadius: 0, borderWidth: 1.6 },
+    { label: "Backtest forecast", data: btData(D.best), borderColor: C[0], pointRadius: 2, borderWidth: 1.6, spanGaps: false },
+    { label: "Next 8 weeks", data: D.future, borderColor: C[1], borderDash: [6, 4], pointRadius: 2, borderWidth: 2 } ] },
+  options: { plugins: { legend: { position: "bottom" } }, scales: { x: { ticks: { maxTicksLimit: 12 } } } } });
+sel.onchange = () => { fc.data.datasets[1].data = btData(sel.value); fc.data.datasets[1].label = "Backtest: " + sel.value; fc.update(); };
+
+document.querySelector("#models tbody").innerHTML = [...D.models].sort((a, b) => a.MAPE - b.MAPE).map(m =>
+  `<tr class="${m.model === D.best ? "best" : ""}"><td>${m.model}</td><td>${m.MAE.toFixed(0)}</td><td>${m.MAPE.toFixed(2)}</td><td>${m.RMSE.toFixed(0)}</td></tr>`).join("");
+
+const V = D.validation;
+document.getElementById("valid").innerHTML =
+  [["Rows in", V.rows_in], ["Duplicates removed", V.duplicates_removed], ["Negative downtime fixed", V.negative_downtime_fixed],
+   ["Order typos corrected (×10 outliers)", V.order_outliers_corrected], ["Missing output imputed", V.missing_units_imputed], ["Rows out", V.rows_out]]
+  .map(([k, v]) => `<div class="check row"><span>${k}</span><b>${v}</b></div>`).join("") +
+  "<hr style='border:0;border-top:1px solid #e2e8f0'>" +
+  Object.entries(V.rule_checks).map(([k, v]) => `<div class="check"><span class="ok">${v ? "✓" : "✗"}</span> ${k.replaceAll("_", " ")}</div>`).join("");
+
+document.querySelector("#score tbody").innerHTML = D.summary.map(s =>
+  `<tr><td>${s.line}</td><td>${pct(s.availability)}</td><td>${pct(s.performance)}</td><td>${pct(s.quality)}</td><td><b>${pct(s.oee)}</b></td><td>${pct(s.fulfilment_rate)}</td><td>${s.downtime_hours.toFixed(0)}</td><td>${s.high_downtime_days}</td></tr>`).join("");
+</script>
+</body>
+</html>

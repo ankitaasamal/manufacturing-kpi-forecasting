@@ -1,0 +1,4 @@
+line,availability,performance,quality,oee,fulfilment_rate,downtime_hours,high_downtime_days
+Line A - Assembly,0.893,0.881,0.975,0.767,0.727,483.812,16
+Line B - Machining,0.861,0.875,0.975,0.734,0.726,623.742,18
+Line C - Packaging,0.921,0.877,0.975,0.787,0.734,355.382,26
